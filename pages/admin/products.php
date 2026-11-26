@@ -5,23 +5,22 @@ $filter = (string)input('f', '');
 $qs = trim((string)input('q', ''));
 $page = max(1, (int)input('page', 1));
 $per = 50;
-$low = (int)setting('low_stock_boxes', '40');
 
 $where = ['p.active = 1']; $par = [];
 if ($grp !== '') { $where[] = 'c.grp = ?'; $par[] = $grp; }
 if ($qs !== '') { $where[] = '(p.name LIKE ? OR p.code LIKE ? OR p.size LIKE ?)'; array_push($par, "%$qs%", "%$qs%", "%$qs%"); }
-$stockSub = '(SELECT COALESCE(SUM(qty),0) FROM product_stock ps WHERE ps.product_id = p.id AND ps.incoming = 0)';
+$locSub = "(SELECT GROUP_CONCAT(CONCAT(ps.location, IF(ps.rack IS NULL OR ps.rack = '', '', CONCAT(' · ', ps.rack))) ORDER BY ps.id SEPARATOR ', ') FROM product_stock ps WHERE ps.product_id = p.id)";
 if ($filter === 'qr') $where[] = 'p.qr_status <> "printed"';
-if ($filter === 'low') { $where[] = "$stockSub < ?"; $par[] = $low; }
+if ($filter === 'noloc') $where[] = 'NOT EXISTS (SELECT 1 FROM product_stock ps WHERE ps.product_id = p.id)';
 $w = implode(' AND ', $where);
 
 $total = (int)val("SELECT COUNT(*) FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE $w", $par);
-$list = rows("SELECT p.*, c.grp, c.name cat_name, $stockSub stock FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE $w ORDER BY p.code LIMIT $per OFFSET " . (($page - 1) * $per), $par);
+$list = rows("SELECT p.*, c.grp, c.name cat_name, $locSub locs FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE $w ORDER BY p.code LIMIT $per OFFSET " . (($page - 1) * $per), $par);
 
 $counts = ['' => (int)val('SELECT COUNT(*) FROM products WHERE active = 1')];
 foreach (rows('SELECT c.grp, COUNT(*) n FROM products p JOIN categories c ON c.id = p.category_id WHERE p.active = 1 GROUP BY c.grp') as $r) $counts[$r['grp']] = $r['n'];
 $qrNot = (int)val('SELECT COUNT(*) FROM products WHERE active = 1 AND qr_status <> "printed"');
-$lowN = (int)val("SELECT COUNT(*) FROM products p WHERE p.active = 1 AND $stockSub < ?", [$low]);
+$noLocN = (int)val('SELECT COUNT(*) FROM products p WHERE p.active = 1 AND NOT EXISTS (SELECT 1 FROM product_stock ps WHERE ps.product_id = p.id)');
 
 $link = fn(array $over) => url('admin/products') . '?' . http_build_query(array_filter(array_merge(['grp' => $grp, 'f' => $filter, 'q' => $qs], $over), fn($v) => $v !== '' && $v !== null));
 
@@ -40,7 +39,7 @@ require ROOT . '/views/admin/top.php';
   </div>
   <div class="row">
     <a class="chip <?= $filter === 'qr' ? 'b-gold' : '' ?>" href="<?= $link(['f' => $filter === 'qr' ? '' : 'qr']) ?>">QR not printed <b><?= $qrNot ?></b></a>
-    <a class="chip <?= $filter === 'low' ? 'b-red' : '' ?>" href="<?= $link(['f' => $filter === 'low' ? '' : 'low']) ?>">Low stock <b><?= $lowN ?></b></a>
+    <a class="chip <?= $filter === 'noloc' ? 'b-red' : '' ?>" href="<?= $link(['f' => $filter === 'noloc' ? '' : 'noloc']) ?>">No godown / rack <b><?= $noLocN ?></b></a>
   </div>
 </div>
 
@@ -48,7 +47,7 @@ require ROOT . '/views/admin/top.php';
 <div class="card">
   <div class="tbl-wrap"><table class="t">
     <thead><tr><th style="width:30px"><input type="checkbox" onclick="document.querySelectorAll('.pick').forEach(c=>c.checked=this.checked);selCount()"></th>
-      <th>Product</th><th>Code</th><th>Size</th><th>Offer price</th><th>Stock</th><th>Visibility</th><th>QR</th></tr></thead>
+      <th>Product</th><th>Code</th><th>Size</th><th>Offer price</th><th>Godown · Rack</th><th>Visibility</th><th>QR</th></tr></thead>
     <tbody>
     <?php foreach ($list as $p): ?>
       <tr class="click" onclick="if(event.target.type!=='checkbox')location='<?= url('admin/products/' . $p['id']) ?>'">
@@ -57,7 +56,7 @@ require ROOT . '/views/admin/top.php';
         <td class="mono"><?= e($p['code']) ?></td>
         <td class="small"><?= e($p['size']) ?></td>
         <td class="nowrap"><?= inr($p['offer_price']) ?> <span class="xs muted">/ <?= unit_label($p['unit']) ?></span></td>
-        <td class="nowrap <?= $p['stock'] < $low ? 'red b' : '' ?>"><?= number_format((int)$p['stock']) ?> <?= $p['unit'] === 'pc' ? 'pc' : 'bx' ?></td>
+        <td class="small <?= $p['locs'] ? '' : 'red' ?>"><?= e($p['locs'] ?: 'Not set') ?></td>
         <td><span class="small <?= $p['visibility'] ? 'gold b' : 'muted' ?>"><?= $p['visibility'] ? 'Custom' : 'Default template' ?></span></td>
         <td><?= $p['qr_status'] === 'printed' ? '<span class="badge b-green">Printed</span>' : '<span class="badge b-gold">Not printed</span>' ?><?= $p['reprint_requested'] ? ' <span class="badge b-red">Reprint</span>' : '' ?></td>
       </tr>

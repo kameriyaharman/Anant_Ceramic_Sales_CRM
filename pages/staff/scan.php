@@ -13,7 +13,7 @@ require ROOT . '/views/staff/top.php';
   <div class="sf">Point at the QR sticker on the box, display or sample
     <div class="row">
       <a class="btn" href="<?= url('app/search') ?>" style="background:#fff;border:0"><?= icon('type') ?>Type code</a>
-      <?php if ($me['perm']['quote']): ?><a class="btn" href="<?= url('app/quote') ?>" style="background:rgba(255,255,255,.15);color:#fff;border:0">Quote: <?= $n ?> items</a><?php endif ?>
+      <a class="btn" href="<?= url('app/quote') ?>" style="background:rgba(255,255,255,.15);color:#fff;border:0">Quote: <?= $n ?> items</a>
     </div>
   </div>
 </div>

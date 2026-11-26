@@ -24,24 +24,16 @@ if (is_post()) {
         q('UPDATE leads SET status = "converted" WHERE customer_id = ? AND status IN ("new","contacted")', [$cid]);
     } else $cid = insert('customers', ['name' => $name, 'mobile' => $mobile, 'address' => $addr, 'architect' => $arch, 'city' => trim((string)input('city')) ?: null, 'source' => 'quotation']);
 
-    // approvals
-    $needs = false;
-    foreach ($items as $i) {
-        $why = approval_reason_for($me, ['offer_price' => $i['offer_price'], 'min_price' => $i['min_price']], (float)$i['rate']);
-        if ($why && $i['approval'] === 'approved') continue;      // admin already approved this rate
-        if ($why) { $needs = true; update('quotation_items', ['approval' => 'pending', 'approval_reason' => $i['approval_reason'] ?: $why], 'id = ?', [$i['id']]); }
-        elseif ($i['approval'] !== 'none') update('quotation_items', ['approval' => 'none', 'counter_rate' => null], 'id = ?', [$i['id']]);
-    }
     $follow = (string)input('follow_up_at');
     update('quotations', [
         'customer_id' => $cid, 'delivery_address' => $addr, 'architect' => $arch, 'delivery' => input('delivery') ?: null,
         'follow_up_at' => $follow ? date('Y-m-d H:i:s', strtotime($follow)) : null,
         'valid_till' => date('Y-m-d', strtotime('+' . (int)setting('quote_validity', '7') . ' days')),
-        'status' => $needs ? 'approval' : 'ready', 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s'),
+        'status' => 'ready', 'created_at' => date('Y-m-d H:i:s'), 'updated_at' => date('Y-m-d H:i:s'),
     ], 'id = ?', [$q['id']]);
     recalc_quote((int)$q['id']);
     unset($_SESSION['draft_id']);
-    flash($needs ? 'Quotation created — sent to admin for discount approval.' : 'Quotation created.');
+    flash('Quotation created.');
     redirect('app/quotes/' . $q['id']);
 }
 $c = $q['customer_id'] ? row('SELECT * FROM customers WHERE id = ?', [$q['customer_id']]) : null;

@@ -59,13 +59,15 @@ foreach ($rowsIn as $i => $raw) {
             $pid = insert('products', $data + ['code' => $code, 'code_key' => code_key($code), 'qr_status' => 'generated']);
             $created++;
         }
-        $qty = $r['stock_qty'] ?? $r['stock'] ?? $r['boxes'] ?? '';
-        if ($qty !== '' && $qty !== null) {
-            $loc = (string)($r['stock_location'] ?? $r['location'] ?? 'Godown A') ?: 'Godown A';
-            $ex = row('SELECT id FROM product_stock WHERE product_id = ? AND location = ? AND incoming = 0 LIMIT 1', [$pid, $loc]);
-            $st = ['qty' => (int)$numv($qty), 'rack' => $r['rack'] ?? null, 'batch' => $r['batch'] ?? $r['batch_shade'] ?? null];
-            if ($ex) update('product_stock', $st, 'id = ?', [$ex['id']]);
-            else insert('product_stock', $st + ['product_id' => $pid, 'location' => $loc]);
+        // godown + rack; several can be given comma-separated in the same order ("Godown A, Showroom" / "R-12, D-1")
+        $locs = array_map('trim', explode(',', (string)($r['godown'] ?? $r['stock_location'] ?? $r['location'] ?? '')));
+        $racks = array_map('trim', explode(',', (string)($r['rack'] ?? '')));
+        foreach ($locs as $k => $loc) {
+            if ($loc === '') continue;
+            $rack = $racks[$k] ?? '';
+            $ex = row('SELECT id FROM product_stock WHERE product_id = ? AND location = ? LIMIT 1', [$pid, $loc]);
+            if ($ex) update('product_stock', ['rack' => $rack !== '' ? $rack : null], 'id = ?', [$ex['id']]);
+            else insert('product_stock', ['product_id' => $pid, 'location' => $loc, 'rack' => $rack !== '' ? $rack : null]);
         }
     } catch (PDOException $e) {
         $errors[] = "Row $line: " . ($e->getCode() === '23000' ? 'duplicate code' : 'could not save');

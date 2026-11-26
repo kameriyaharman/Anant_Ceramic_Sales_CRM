@@ -26,8 +26,6 @@ $config = [
     // First admin login created on install (change it from Settings after logging in)
     'admin_email'    => $env(['ADMIN_EMAIL'], 'admin@anantceramic.com'),
     'admin_password' => $env(['ADMIN_PASSWORD'], 'Anant@123'),
-    // Load demo products / staff / quotations on first install
-    'seed_demo'  => $env(['SEED_DEMO'], '1') === '1',
     'timezone'   => 'Asia/Kolkata',
     'debug'      => $env(['APP_DEBUG'], '0') === '1',
 ];

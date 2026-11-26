@@ -3,11 +3,6 @@ require_admin();
 if (is_post()) {
     csrf_check();
     $act = input('action');
-    if ($act === 'decide') {
-        $qid = decide_item((int)input('item'), (string)input('decision'), (float)input('counter_rate'));
-        flash($qid ? 'Decision saved — staff will see it in the app.' : 'Item not found.', $qid ? 'ok' : 'err');
-        redirect(input('back') === 'view' && $qid ? "admin/quotations/$qid" : 'admin/quotations');
-    }
     if ($act === 'settings') {
         set_setting('quote_validity', max(1, (int)input('quote_validity')));
         set_setting('quote_terms', trim((string)input('quote_terms')));
@@ -29,12 +24,9 @@ $list = rows('SELECT q.*, c.name cname, c.mobile cmobile, st.name sname, (SELECT
 
 $m0 = date('Y-m-01');
 $month = row('SELECT COUNT(*) n, COALESCE(SUM(total),0) v, SUM(status="won") won FROM quotations WHERE created_at >= ? AND status <> "draft"', [$m0]);
-$waiting = (int)val('SELECT COUNT(*) FROM quotations WHERE status = "approval"');
+$waiting = (int)val('SELECT COUNT(*) FROM quotations WHERE status = "sent"');
 $follow = (int)val('SELECT COUNT(*) FROM quotations WHERE DATE(follow_up_at) <= CURDATE() AND status IN ("sent","ready")');
 $counts = []; foreach (rows('SELECT status, COUNT(*) n FROM quotations GROUP BY status') as $r) $counts[$r['status']] = $r['n'];
-$pending = rows('SELECT i.*, p.name pname, p.min_price, p.offer_price, p.unit, q.number, q.id qid, q.created_at qat, c.name cname, st.name sname, r.max_discount
-    FROM quotation_items i JOIN quotations q ON q.id = i.quotation_id JOIN products p ON p.id = i.product_id LEFT JOIN customers c ON c.id = q.customer_id
-    LEFT JOIN staff st ON st.id = q.staff_id LEFT JOIN roles r ON r.id = st.role_id WHERE i.approval = "pending" ORDER BY q.created_at');
 $staffList = rows('SELECT id, name FROM staff ORDER BY name');
 
 $title = 'Quotations'; $active = 'quotations';
@@ -42,7 +34,7 @@ require ROOT . '/views/admin/top.php';
 ?>
 <div class="grid g4" style="margin-bottom:18px">
   <div class="card kpi"><div class="l">This month</div><div class="v"><?= (int)$month['n'] ?><span class="s gold"><?= lakh($month['v']) ?> value</span></div></div>
-  <div class="card kpi"><div class="l">Waiting approval</div><div class="v"><?= $waiting ?><span class="s blue"><?= count($pending) ?> discount &gt; limit</span></div></div>
+  <div class="card kpi"><div class="l">Sent · awaiting reply</div><div class="v"><?= $waiting ?></div></div>
   <div class="card kpi"><div class="l">Won</div><div class="v"><?= (int)$month['won'] ?><span class="s green"><?= $month['n'] ? round($month['won'] / $month['n'] * 100) : 0 ?>%</span></div></div>
   <div class="card kpi"><div class="l">Follow-ups due today</div><div class="v"><?= $follow ?></div></div>
 </div>
@@ -50,7 +42,7 @@ require ROOT . '/views/admin/top.php';
   <div class="card">
     <div class="hd wrap">
       <div class="tabs">
-        <?php foreach (['' => 'All', 'draft' => 'Draft', 'approval' => 'Approval', 'ready' => 'Ready', 'sent' => 'Sent', 'won' => 'Won', 'lost' => 'Lost'] as $k => $l): ?>
+        <?php foreach (['' => 'All', 'draft' => 'Draft', 'ready' => 'Ready', 'sent' => 'Sent', 'won' => 'Won', 'lost' => 'Lost'] as $k => $l): ?>
           <a class="<?= $status === $k ? 'on' : '' ?>" href="<?= url('admin/quotations') . '?' . http_build_query(['status' => $k, 'staff' => $staffF ?: null, 'q' => $qs ?: null]) ?>"><?= $l ?><?php if ($k && !empty($counts[$k])): ?><span class="n"><?= $counts[$k] ?></span><?php endif ?></a>
         <?php endforeach ?>
       </div>
@@ -71,25 +63,6 @@ require ROOT . '/views/admin/top.php';
   </div>
 
   <div class="stack">
-    <?php foreach ($pending as $i): $disc = $i['offer_price'] > 0 ? round(($i['offer_price'] - $i['rate']) / $i['offer_price'] * 100, 1) : 0; ?>
-    <div class="appr">
-      <div class="row sb" style="margin-bottom:10px"><b>Approval request · <a class="gold" href="<?= url('admin/quotations/' . $i['qid']) ?>"><?= e($i['number']) ?></a></b><span class="xs muted"><?= nice_date($i['qat'], true) ?></span></div>
-      <dl class="kv">
-        <dt>Customer</dt><dd><?= e($i['cname']) ?></dd><dt>Staff</dt><dd><?= e($i['sname']) ?></dd>
-        <dt>Item</dt><dd><?= e($i['pname']) ?> · <?= num($i['unit'] === 'pc' ? $i['boxes'] : $i['area']) ?> <?= unit_label($i['unit']) ?></dd>
-        <dt>Asked rate</dt><dd class="red"><?= money($i['rate']) ?> <span class="muted">(min <?= money($i['min_price']) ?>)</span></dd>
-        <dt>Discount</dt><dd><?= $disc ?>% <span class="muted">(limit <?= num($i['max_discount'] ?? 0) ?>%)</span></dd>
-        <?php if ($i['approval_reason']): ?><dt>Reason</dt><dd><?= e($i['approval_reason']) ?></dd><?php endif ?>
-      </dl>
-      <form method="post" class="row wrap" style="margin-top:12px">
-        <?= csrf_field() ?><input type="hidden" name="action" value="decide"><input type="hidden" name="item" value="<?= $i['id'] ?>">
-        <button class="btn sm" style="background:var(--green);color:#fff;border:0" name="decision" value="approve"><?= icon('check') ?>Approve</button>
-        <div class="row" style="gap:4px"><input name="counter_rate" type="number" step="0.01" placeholder="Counter ₹" style="width:96px;padding:6px 8px" value="<?= e(num($i['min_price'])) ?>"><button class="btn sm" name="decision" value="counter">Counter</button></div>
-        <button class="btn sm red" name="decision" value="reject">Reject</button>
-      </form>
-    </div>
-    <?php endforeach ?>
-
     <form class="card pad" method="post">
       <?= csrf_field() ?><input type="hidden" name="action" value="settings">
       <h3 style="margin-bottom:12px">Quotation settings</h3>

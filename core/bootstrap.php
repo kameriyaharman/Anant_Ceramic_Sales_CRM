@@ -137,31 +137,11 @@ function require_admin(): array { $a = admin(); if (!$a) redirect('admin/login')
 
 function staff_user(): ?array {
     static $s = false;
-    if ($s === false) {
-        $s = null;
-        if (!empty($_SESSION['staff_id'])) {
-            $s = row('SELECT s.*, r.name role_name, r.max_discount, r.perms FROM staff s LEFT JOIN roles r ON r.id = s.role_id WHERE s.id = ? AND s.status = "active"', [$_SESSION['staff_id']]);
-            if ($s) $s['perm'] = array_merge(default_perms(), json_decode($s['perms'] ?: '{}', true) ?: []);
-        }
-    }
+    if ($s === false) $s = !empty($_SESSION['staff_id']) ? row('SELECT * FROM staff WHERE id = ? AND status = "active"', [$_SESSION['staff_id']]) : null;
     return $s;
 }
 function require_staff(): array { $s = staff_user(); if (!$s) redirect('app/login'); return $s; }
 
-function default_perms(): array {
-    return ['scan' => 1, 'dealer' => 0, 'min' => 0, 'location' => 1, 'quote' => 1, 'below_min' => 0, 'others' => 0];
-}
-function perm_labels(): array {
-    return [
-        'scan' => 'Scan products & see staff view',
-        'dealer' => 'See dealer price',
-        'min' => 'See minimum selling price',
-        'location' => 'See stock & godown location',
-        'quote' => 'Create quotations',
-        'below_min' => 'Edit price in quotation below minimum',
-        'others' => 'See other staff’s quotations',
-    ];
-}
 
 // ---------- scan visibility ----------
 function visibility_fields(): array {
@@ -174,9 +154,8 @@ function visibility_fields(): array {
         'PRICE' => [
             'mrp' => 'MRP', 'offer' => 'Offer price', 'dealer' => 'Dealer / contractor price', 'min' => 'Minimum selling price',
         ],
-        'STOCK' => [
-            'stock_qty' => 'Stock available (boxes)', 'stock_label' => '“In stock / Limited stock” label only',
-            'location' => 'Godown & rack location', 'batch' => 'Batch / shade number',
+        'LOCATION' => [
+            'location' => 'Godown & rack location',
         ],
         'ACTIONS' => [
             'whatsapp' => 'WhatsApp / call enquiry button', 'request' => 'Request a quotation (callback form)',
@@ -186,9 +165,9 @@ function visibility_fields(): array {
 }
 function default_visibility(): array {
     $c = ['photos'=>1,'name'=>1,'code'=>0,'specs'=>1,'perbox'=>1,'features'=>1,'video'=>1,'mrp'=>1,'offer'=>1,'dealer'=>0,'min'=>0,
-          'stock_qty'=>0,'stock_label'=>1,'location'=>0,'batch'=>0,'whatsapp'=>1,'request'=>1,'similar'=>1,'add_quote'=>0];
+          'location'=>0,'whatsapp'=>1,'request'=>1,'similar'=>1,'add_quote'=>0];
     $s = ['photos'=>1,'name'=>1,'code'=>1,'specs'=>1,'perbox'=>1,'features'=>1,'video'=>1,'mrp'=>1,'offer'=>1,'dealer'=>1,'min'=>1,
-          'stock_qty'=>1,'stock_label'=>0,'location'=>1,'batch'=>1,'whatsapp'=>0,'request'=>0,'similar'=>1,'add_quote'=>1];
+          'location'=>1,'whatsapp'=>0,'request'=>0,'similar'=>1,'add_quote'=>1];
     return ['customer' => $c, 'staff' => $s];
 }
 function visibility_for(array $product): array {
@@ -208,9 +187,9 @@ function product_by_id(int $id): ?array {
     return row('SELECT p.*, c.grp, c.name cat_name FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE p.id = ?', [$id]);
 }
 function product_images(int $id): array { return rows('SELECT * FROM product_images WHERE product_id = ? ORDER BY kind, sort, id', [$id]); }
-function product_stock(int $id): array { return rows('SELECT * FROM product_stock WHERE product_id = ? ORDER BY incoming, id', [$id]); }
-function stock_total(int $id): int { return (int)val('SELECT COALESCE(SUM(qty),0) FROM product_stock WHERE product_id = ? AND incoming = 0', [$id]); }
-function stock_unit(array $p): string { return $p['unit'] === 'pc' ? 'pc' : 'boxes'; }
+/** Where the product is kept: rows of godown (location) + rack */
+function product_locations(int $id): array { return rows('SELECT * FROM product_stock WHERE product_id = ? ORDER BY id', [$id]); }
+function location_text(array $l): string { return $l['location'] . ($l['rack'] ? ' · Rack ' . $l['rack'] : ''); }
 function cat_label(array $p): string { return trim(ucfirst((string)($p['grp'] ?? '')) . ' · ' . ($p['cat_name'] ?? ''), ' ·'); }
 function qr_url(array $p): string {
     $base = rtrim((string)setting('qr_base_url', ''), '/');
@@ -257,10 +236,9 @@ function recalc_quote(int $qid): void {
     update('quotations', ['subtotal' => round($sub, 2), 'gst_amount' => round($gst, 2), 'total' => $total, 'updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$qid]);
 }
 function status_badge(string $s): string {
-    $map = ['draft' => ['Draft', 'grey'], 'approval' => ['Approval', 'blue'], 'ready' => ['Ready', 'gold'], 'sent' => ['Sent', 'gold'],
+    $map = ['draft' => ['Draft', 'grey'], 'ready' => ['Ready', 'gold'], 'sent' => ['Sent', 'gold'],
         'won' => ['Won', 'green'], 'lost' => ['Lost', 'red'], 'new' => ['New', 'blue'], 'contacted' => ['Contacted', 'gold'],
-        'converted' => ['Converted', 'green'], 'closed' => ['Closed', 'grey'], 'pending' => ['Needs approval', 'blue'],
-        'approved' => ['Approved', 'green'], 'rejected' => ['Rejected', 'red'], 'countered' => ['Countered', 'gold']];
+        'converted' => ['Converted', 'green'], 'closed' => ['Closed', 'grey']];
     [$l, $c] = $map[$s] ?? [ucfirst($s), 'grey'];
     return "<span class=\"badge b-$c\">" . e($l) . "</span>";
 }
@@ -297,28 +275,7 @@ function not_found(string $msg = 'Page not found'): never {
     exit;
 }
 
-/** After an approval decision, move the quotation to the right status. */
-function refresh_quote_status(int $qid): void {
-    $q = row('SELECT status FROM quotations WHERE id = ?', [$qid]);
-    if (!$q || !in_array($q['status'], ['approval', 'draft', 'ready'], true)) return;
-    $c = row('SELECT SUM(approval IN ("pending","countered")) open, SUM(approval = "rejected") rej FROM quotation_items WHERE quotation_id = ?', [$qid]);
-    if ((int)$c['open'] > 0) $s = 'approval';
-    elseif ((int)$c['rej'] > 0) $s = 'draft';
-    else $s = $q['status'] === 'draft' ? 'draft' : 'ready';
-    update('quotations', ['status' => $s, 'updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$qid]);
-}
 
-/** Admin decision on one quotation item: approve | reject | counter */
-function decide_item(int $itemId, string $decision, ?float $counter = null): ?int {
-    $i = row('SELECT * FROM quotation_items WHERE id = ?', [$itemId]);
-    if (!$i) return null;
-    $now = date('Y-m-d H:i:s');
-    if ($decision === 'approve') update('quotation_items', ['approval' => 'approved', 'approval_at' => $now], 'id = ?', [$itemId]);
-    elseif ($decision === 'reject') update('quotation_items', ['approval' => 'rejected', 'approval_at' => $now], 'id = ?', [$itemId]);
-    elseif ($decision === 'counter' && $counter > 0) update('quotation_items', ['approval' => 'countered', 'counter_rate' => $counter, 'approval_at' => $now], 'id = ?', [$itemId]);
-    refresh_quote_status((int)$i['quotation_id']);
-    return (int)$i['quotation_id'];
-}
 
 function quote_full(int $id): ?array {
     return row('SELECT q.*, c.name cname, c.mobile cmobile, c.address caddress, c.city ccity, st.name sname, st.mobile smobile
@@ -343,14 +300,5 @@ function ensure_draft(array $staff): array {
     $_SESSION['draft_id'] = $id;
     return row('SELECT * FROM quotations WHERE id = ?', [$id]);
 }
-function can_see_quote(array $staff, array $q): bool { return (int)$q['staff_id'] === (int)$staff['id'] || !empty($staff['perm']['others']); }
+function can_see_quote(array $staff, array $q): bool { return (int)$q['staff_id'] === (int)$staff['id']; }
 function discount_pct(float $offer, float $rate): float { return $offer > 0 ? round(($offer - $rate) / $offer * 100, 2) : 0.0; }
-/** Returns '' when the staff can give this rate on their own, else a short reason. */
-function approval_reason_for(array $staff, array $product, float $rate): string {
-    $disc = discount_pct((float)$product['offer_price'], $rate);
-    $max = (float)($staff['max_discount'] ?? 0);
-    $r = [];
-    if ($disc > $max + 0.001) $r[] = 'Discount ' . num($disc) . '% (limit ' . num($max) . '%)';
-    if ($product['min_price'] !== null && $rate < (float)$product['min_price'] - 0.001 && empty($staff['perm']['below_min'])) $r[] = 'Below minimum ' . money($product['min_price']);
-    return implode(' · ', $r);
-}

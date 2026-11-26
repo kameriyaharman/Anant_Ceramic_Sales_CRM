@@ -4,12 +4,9 @@ $p = product_by_code($params[0]);
 if (!$p) { flash('No product found for code “' . $params[0] . '”.', 'err'); redirect('app/search?q=' . urlencode($params[0])); }
 if (input('src') === 'scan' || input('src') === 'search') log_scan((int)$p['id'], 'staff', (int)$me['id']);
 $vis = visibility_for($p)['staff'];
-$perm = $me['perm'];
 $show = fn($k) => !empty($vis[$k]);
 $imgs = array_values(array_filter(product_images((int)$p['id']), fn($i) => $i['kind'] === 'photo'));
-$stock = product_stock((int)$p['id']);
-$total = stock_total((int)$p['id']);
-$main = null; foreach ($stock as $s) if (!$s['incoming'] && (!$main || $s['qty'] > $main['qty'])) $main = $s;
+$locs = product_locations((int)$p['id']);
 $unitS = unit_label($p['unit']);
 
 $title = 'Scanned · ' . $p['code'];
@@ -30,26 +27,26 @@ require ROOT . '/views/staff/top.php';
   <div class="pbox">
     <?php if ($show('mrp')): ?><div><span>MRP</span><b><?= inr($p['mrp']) ?></b></div><?php endif ?>
     <?php if ($show('offer')): ?><div><span>Offer</span><b><?= inr($p['offer_price']) ?></b></div><?php endif ?>
-    <?php if ($show('dealer') && $perm['dealer']): ?><div class="d"><span>Dealer</span><b><?= inr($p['dealer_price']) ?></b></div><?php endif ?>
-    <?php if ($show('min') && $perm['min']): ?><div class="m"><span>Min. sell</span><b><?= inr($p['min_price']) ?></b></div><?php endif ?>
+    <?php if ($show('dealer')): ?><div class="d"><span>Dealer</span><b><?= inr($p['dealer_price']) ?></b></div><?php endif ?>
+    <?php if ($show('min')): ?><div class="m"><span>Min. sell</span><b><?= inr($p['min_price']) ?></b></div><?php endif ?>
   </div>
   <p class="xs muted" style="margin:-6px 0 12px">Prices per <?= $unitS ?></p>
 
   <div class="facts">
-    <?php if ($show('stock_qty')): ?><div><span><?= icon('box') ?>Stock</span><b class="<?= $total > (int)setting('low_stock_boxes', '40') ? 'green' : 'red' ?>"><?= number_format($total) ?> <?= stock_unit($p) ?></b></div>
-    <?php elseif ($show('stock_label')): ?><div><span><?= icon('box') ?>Stock</span><b><?= $total > 0 ? ($total > (int)setting('low_stock_boxes', '40') ? 'In stock' : 'Limited stock') : 'Out of stock' ?></b></div><?php endif ?>
-    <?php if ($show('location') && $perm['location'] && $main): ?><div><span><?= icon('pin') ?>Location</span><b><?= e($main['location'] . ($main['rack'] ? ' · Rack ' . $main['rack'] : '')) ?></b></div><?php endif ?>
-    <?php if ($show('batch') && $main && $main['batch']): ?><div><span><?= icon('layers') ?>Batch / shade</span><b><?= e($main['batch']) ?></b></div><?php endif ?>
+    <?php if ($show('location')): ?>
+      <?php foreach ($locs as $l): ?><div><span><?= icon('pin') ?><?= e($l['location']) ?></span><b><?= $l['rack'] ? 'Rack ' . e($l['rack']) : '—' ?></b></div><?php endforeach ?>
+      <?php if (!$locs): ?><div><span><?= icon('pin') ?>Godown / rack</span><b class="muted">Not set</b></div><?php endif ?>
+    <?php endif ?>
     <?php if ($show('perbox') && $p['unit'] !== 'pc' && $p['coverage_per_box']): ?><div><span><?= icon('stock') ?>Per box</span><b><?= e(($p['pcs_per_box'] ? $p['pcs_per_box'] . ' pcs · ' : '') . num($p['coverage_per_box']) . ' sq.ft') ?></b></div><?php endif ?>
   </div>
 
   <?php if ($show('features') && ($f = product_features($p))): ?><div class="row wrap" style="gap:6px;margin-top:12px"><?php foreach ($f as $x): ?><span class="chip"><?= e($x) ?></span><?php endforeach ?></div><?php endif ?>
 
-  <a class="li" href="<?= url('app/p/' . $p['code'] . '/details') ?>" style="margin-top:8px"><span class="ic"><?= icon('doc') ?></span><div class="grow"><b class="small">More details</b><div class="xs muted">Stock by location, specifications, other sizes</div></div><span class="chev"><?= icon('right') ?></span></a>
+  <a class="li" href="<?= url('app/p/' . $p['code'] . '/details') ?>" style="margin-top:8px"><span class="ic"><?= icon('doc') ?></span><div class="grow"><b class="small">More details</b><div class="xs muted">Specifications, room photos, other sizes</div></div><span class="chev"><?= icon('right') ?></span></a>
   <form method="post" action="<?= url('app/p/' . $p['code'] . '/reprint') ?>" class="c" style="margin-top:14px"><?= csrf_field() ?>
     <button class="btn ghost sm muted"<?= $p['reprint_requested'] ? ' disabled' : '' ?>><?= icon('qr') ?><?= $p['reprint_requested'] ? 'Reprint requested' : 'QR damaged? Request reprint' ?></button></form>
 </div>
-<?php if ($perm['quote'] && $show('add_quote')): ?>
+<?php if ($show('add_quote')): ?>
 <div class="sticky-cta"><a class="btn gold block lg" href="<?= url('app/p/' . $p['code'] . '/add') ?>"><?= icon('plus') ?>Add to quotation</a></div>
 <?php endif ?>
 <?php require ROOT . '/views/staff/bottom.php';

@@ -4,7 +4,7 @@ if (is_post()) {
     csrf_check();
     $act = input('action');
     if ($act === 'company') {
-        foreach (['company_name', 'company_address', 'company_phone', 'company_whatsapp', 'company_website', 'company_gstin', 'showroom', 'qr_base_url', 'low_stock_boxes', 'wastage_pct'] as $k)
+        foreach (['company_name', 'company_address', 'company_phone', 'company_whatsapp', 'company_website', 'company_gstin', 'showroom', 'qr_base_url', 'wastage_pct'] as $k)
             set_setting($k, trim((string)input($k)));
         set_setting('company_whatsapp', preg_replace('/\D/', '', (string)input('company_whatsapp')));
         flash('Settings saved.');
@@ -61,7 +61,6 @@ $s = fn($k) => e(setting($k));
     <div class="field"><label class="f">QR link base URL</label><input name="qr_base_url" value="<?= $s('qr_base_url') ?>" placeholder="<?= e(rtrim(abs_url('q'), '/')) ?>">
       <p class="xs muted" style="margin-top:5px">Leave blank to use this site (<?= e(rtrim(abs_url('q'), '/')) ?>/AC1001). Set this <b>before printing labels</b> — e.g. https://crm.anantceramic.com/q once the domain is live.</p></div>
     <div class="fgrid" style="grid-template-columns:1fr 1fr">
-      <div class="field"><label class="f">“Low stock” below (boxes)</label><input name="low_stock_boxes" type="number" value="<?= $s('low_stock_boxes') ?>"></div>
       <div class="field"><label class="f">Default wastage % for area</label><input name="wastage_pct" type="number" step="0.5" value="<?= $s('wastage_pct') ?>"></div>
     </div>
     <button class="btn gold">Save settings</button>

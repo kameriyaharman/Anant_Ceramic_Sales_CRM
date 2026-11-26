@@ -20,11 +20,11 @@ require ROOT . '/views/staff/top.php';
       <div style="margin-top:16px"><a class="btn gold" href="<?= url('app/scan') ?>"><?= icon('scan') ?>Scan product</a> <a class="btn" href="<?= url('app/search') ?>">Search</a></div></div>
   <?php else: ?>
     <p class="xs muted" style="margin-bottom:10px"><?= e($q['number']) ?> · Draft</p>
-    <?php foreach ($items as $i): $p = ['offer_price' => $i['offer_price'], 'min_price' => $i['min_price']]; $why = approval_reason_for($me, $p, (float)$i['rate']); ?>
+    <?php foreach ($items as $i): ?>
       <div class="qi">
         <div class="row sb top"><div class="grow"><b class="small"><?= e($i['name']) ?></b><div class="xs muted"><?= e(item_qty_label($i)) ?></div><div class="xs muted">@ <?= money($i['rate']) ?> / <?= unit_label($i['unit']) ?></div>
           <?php if ($i['note']): ?><div class="xs gold"><?= e($i['note']) ?></div><?php endif ?>
-          <?php if ($why): ?><div class="xs red">⚠ <?= e($why) ?> — needs approval</div><?php endif ?></div>
+</div>
           <b class="nowrap"><?= money($i['amount']) ?></b></div>
         <div class="row" style="margin-top:8px;gap:6px"><a class="btn sm" href="<?= url('app/p/' . $i['code'] . '/add?item=' . $i['id']) ?>"><?= icon('edit') ?>Edit</a>
           <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="item" value="<?= $i['id'] ?>"><button class="btn sm ghost red"><?= icon('trash') ?>Remove</button></form></div>

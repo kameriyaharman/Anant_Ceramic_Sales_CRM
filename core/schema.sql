@@ -15,24 +15,15 @@ CREATE TABLE IF NOT EXISTS admins (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS roles (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(80) NOT NULL,
-  max_discount DECIMAL(5,2) NOT NULL DEFAULT 0,
-  perms TEXT NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 CREATE TABLE IF NOT EXISTS staff (
   id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(100) NOT NULL,
   mobile VARCHAR(15) NOT NULL UNIQUE,
   pin_hash VARCHAR(255) NOT NULL,
-  role_id INT NULL,
   showroom VARCHAR(100) NULL,
   status VARCHAR(10) NOT NULL DEFAULT 'active',
   last_login DATETIME NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  INDEX (role_id)
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS categories (
@@ -85,15 +76,11 @@ CREATE TABLE IF NOT EXISTS product_images (
   INDEX (product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS product_stock (
+CREATE TABLE IF NOT EXISTS product_stock (   -- where the product is kept: godown + rack
   id INT AUTO_INCREMENT PRIMARY KEY,
   product_id INT NOT NULL,
-  location VARCHAR(80) NOT NULL,
+  location VARCHAR(80) NOT NULL,       -- godown / showroom
   rack VARCHAR(40) NULL,
-  batch VARCHAR(60) NULL,
-  qty INT NOT NULL DEFAULT 0,
-  incoming TINYINT NOT NULL DEFAULT 0,
-  eta DATE NULL,
   INDEX (product_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -145,7 +132,7 @@ CREATE TABLE IF NOT EXISTS quotations (
   share_token VARCHAR(40) NOT NULL,
   staff_id INT NULL,
   customer_id INT NULL,
-  status VARCHAR(12) NOT NULL DEFAULT 'draft', -- draft | approval | ready | sent | won | lost
+  status VARCHAR(12) NOT NULL DEFAULT 'draft', -- draft | ready | sent | won | lost
   subtotal DECIMAL(14,2) NOT NULL DEFAULT 0,
   gst_amount DECIMAL(14,2) NOT NULL DEFAULT 0,
   total DECIMAL(14,2) NOT NULL DEFAULT 0,
@@ -171,10 +158,6 @@ CREATE TABLE IF NOT EXISTS quotation_items (
   gst DECIMAL(5,2) NOT NULL DEFAULT 18,
   discount_pct DECIMAL(6,2) NOT NULL DEFAULT 0,
   note VARCHAR(200) NULL,
-  approval VARCHAR(12) NOT NULL DEFAULT 'none',  -- none | pending | approved | rejected | countered
-  approval_reason VARCHAR(200) NULL,
-  counter_rate DECIMAL(12,2) NULL,
-  approval_at DATETIME NULL,
   sort INT NOT NULL DEFAULT 0,
   INDEX (quotation_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

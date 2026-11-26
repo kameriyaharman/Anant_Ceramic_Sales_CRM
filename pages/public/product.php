@@ -7,8 +7,6 @@ log_scan((int)$p['id'], 'customer');
 $vis = visibility_for($p)['customer'];
 $show = fn($k) => !empty($vis[$k]);
 $imgs = array_values(array_filter(product_images((int)$p['id']), fn($i) => $i['kind'] === 'photo'));
-$total = stock_total((int)$p['id']);
-$low = (int)setting('low_stock_boxes', '40');
 $base = 'q/' . $p['code_key'];
 $title = $show('name') ? $p['name'] : 'Product ' . $p['code'];
 $ogImage = $imgs ? abs_url('uploads/' . $imgs[0]['path']) : '';
@@ -27,7 +25,6 @@ require ROOT . '/views/public/top.php';
   <div class="row" style="margin-top:8px">
     <?php if ($show('offer')): ?><span style="font-size:24px;font-weight:700"><?= inr($p['offer_price']) ?></span><span class="small muted">/ <?= unit_label($p['unit']) ?></span><?php endif ?>
     <?php if ($show('mrp') && $p['mrp'] > $p['offer_price']): ?><s class="small muted"><?= inr($p['mrp']) ?></s><?php endif ?>
-    <?php if ($show('stock_label') || $show('stock_qty')): ?><span class="badge <?= $total > $low ? 'b-green' : ($total > 0 ? 'b-gold' : 'b-red') ?>" style="margin-left:auto"><?= $show('stock_qty') ? number_format($total) . ' ' . stock_unit($p) : ($total > $low ? 'In stock' : ($total > 0 ? 'Limited stock' : 'On order')) ?></span><?php endif ?>
   </div>
   <?php if ($show('dealer') || $show('min')): ?><div class="pbox"><?php if ($show('dealer')): ?><div class="d"><span>Dealer</span><b><?= inr($p['dealer_price']) ?></b></div><?php endif ?><?php if ($show('min')): ?><div class="m"><span>Best price</span><b><?= inr($p['min_price']) ?></b></div><?php endif ?></div><?php endif ?>
 
@@ -37,8 +34,8 @@ require ROOT . '/views/public/top.php';
     <?php if ($show('specs') && $p['thickness']): ?><div><b><?= e($p['thickness']) ?></b><span>Thick</span></div><?php endif ?>
     <?php if ($show('perbox') && $p['coverage_per_box']): ?><div><b><?= num($p['coverage_per_box']) ?> sq.ft</b><span>per box</span></div><?php endif ?>
   </div><?php endif ?>
-  <?php if ($show('location') || $show('batch')): $st = product_stock((int)$p['id'])[0] ?? null; if ($st): ?><div class="facts" style="margin-bottom:12px">
-    <?php if ($show('location')): ?><div><span><?= icon('pin') ?>Location</span><b><?= e($st['location']) ?></b></div><?php endif ?><?php if ($show('batch') && $st['batch']): ?><div><span>Batch / shade</span><b><?= e($st['batch']) ?></b></div><?php endif ?></div><?php endif; endif ?>
+  <?php if ($show('location') && ($locs = product_locations((int)$p['id']))): ?><div class="facts" style="margin-bottom:12px">
+    <?php foreach ($locs as $l): ?><div><span><?= icon('pin') ?><?= e($l['location']) ?></span><b><?= $l['rack'] ? 'Rack ' . e($l['rack']) : '' ?></b></div><?php endforeach ?></div><?php endif ?>
   <?php if ($show('features') && ($f = product_features($p))): ?><div class="row wrap" style="gap:6px;margin-bottom:14px"><?php foreach ($f as $x): ?><span class="chip"><?= e($x) ?></span><?php endforeach ?></div><?php endif ?>
 
   <?php if ($show('whatsapp')): ?><div class="row" style="margin-bottom:10px">

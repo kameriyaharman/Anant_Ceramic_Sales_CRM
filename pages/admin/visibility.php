@@ -42,8 +42,7 @@ $products = rows('SELECT p.id, p.code, p.name FROM products p JOIN categories c 
 $title = 'Scan visibility — what each scan shows'; $active = 'visibility';
 require ROOT . '/views/admin/top.php';
 $sp = $sample;
-$stockN = $sp ? stock_total((int)$sp['id']) : 0;
-$st0 = $sp ? (product_stock((int)$sp['id'])[0] ?? []) : [];
+$locs = $sp ? product_locations((int)$sp['id']) : [];
 ?>
 <form method="post" id="vf">
 <?= csrf_field() ?>
@@ -93,15 +92,12 @@ $st0 = $sp ? (product_stock((int)$sp['id'])[0] ?? []) : [];
             <div class="xs gold b" data-f="specs"><?= e(strtoupper(cat_label($sp))) ?></div>
             <div class="b" data-f="name" style="font-size:13px"><?= e($sp['name']) ?></div>
             <div class="xs muted" data-f="code"><?= e($sp['code']) ?></div>
-            <div class="row" style="gap:6px;margin-top:4px"><b data-f="offer" style="font-size:14px"><?= inr($sp['offer_price']) ?></b><s class="xs muted" data-f="mrp"><?= inr($sp['mrp']) ?></s>
-              <span class="badge b-green" data-f="stock_label" style="margin-left:auto;font-size:9px"><?= $stockN > 40 ? 'In stock' : 'Limited stock' ?></span></div>
+            <div class="row" style="gap:6px;margin-top:4px"><b data-f="offer" style="font-size:14px"><?= inr($sp['offer_price']) ?></b><s class="xs muted" data-f="mrp"><?= inr($sp['mrp']) ?></s></div>
             <div class="mini-row" data-f="dealer|min">
               <div data-f="dealer">Dealer<b><?= inr($sp['dealer_price']) ?></b></div><div data-f="min">Min. sell<b><?= inr($sp['min_price']) ?></b></div>
             </div>
             <div class="mini-row" data-f="perbox"><div><b><?= e(explode(' ', (string)$sp['size'])[0]) ?></b>size</div><div><b><?= e($sp['finish']) ?></b>finish</div><div><b><?= e($sp['thickness'] ?: '—') ?></b>thick</div><div><b><?= e($sp['coverage_per_box'] ? num($sp['coverage_per_box']) : ($sp['pcs_per_box'] ?: '—')) ?></b>per box</div></div>
-            <div class="xs" data-f="stock_qty">Stock <b><?= $stockN ?> <?= stock_unit($sp) ?></b></div>
-            <div class="xs" data-f="location">Location <b><?= e(($st0['location'] ?? '') . ($st0['rack'] ?? '' ? ' · ' . $st0['rack'] : '')) ?></b></div>
-            <div class="xs" data-f="batch">Batch <b><?= e($st0['batch'] ?? '—') ?></b></div>
+            <div class="xs" data-f="location">Kept at <b><?= e($locs ? implode(', ', array_map('location_text', $locs)) : 'Godown · Rack') ?></b></div>
             <div class="row wrap xs" data-f="features" style="gap:3px;margin-top:5px"><?php foreach (array_slice(product_features($sp), 0, 3) as $f): ?><span class="chip" style="padding:2px 6px;font-size:9px"><?= e($f) ?></span><?php endforeach ?></div>
             <div class="act" data-f="whatsapp"><span style="background:var(--wa);color:#fff">WhatsApp</span><span style="background:#1c1a17;color:#fff">Call</span></div>
             <div class="act" data-f="request"><span style="border:1px solid #1c1a17">Request a quotation</span></div>

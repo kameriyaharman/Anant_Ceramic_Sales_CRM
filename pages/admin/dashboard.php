@@ -10,7 +10,7 @@ $activeStaff = (int)val('SELECT COUNT(DISTINCT staff_id) FROM scans WHERE type =
 $qToday = row('SELECT COUNT(*) n, COALESCE(SUM(total),0) v FROM quotations WHERE DATE(created_at) = ? AND status <> "draft"', [$today]);
 
 $conv = function (string $from, string $to) {
-    $r = row('SELECT SUM(status = "won") won, SUM(status IN ("won","lost","sent","ready","approval")) total FROM quotations WHERE created_at >= ? AND created_at < ?', [$from, $to]);
+    $r = row('SELECT SUM(status = "won") won, SUM(status IN ("won","lost","sent","ready")) total FROM quotations WHERE created_at >= ? AND created_at < ?', [$from, $to]);
     return $r['total'] ? round($r['won'] / $r['total'] * 100) : 0;
 };
 $monthStart = date('Y-m-01');

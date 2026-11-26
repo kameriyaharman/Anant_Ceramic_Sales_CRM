@@ -9,5 +9,4 @@ return [
     'db_pass' => 'your-strong-password',
     'admin_email'    => 'admin@anantceramic.com',
     'admin_password' => 'change-me-on-first-login',
-    'seed_demo' => false,   // true = load demo products/staff for a trial run
 ];

@@ -50,14 +50,11 @@ if (is_post()) {
         update('products', $data, 'id = ?', [$id]);
     }
 
-    // stock by location & batch
+    // where the product is kept: godown + rack
     q('DELETE FROM product_stock WHERE product_id = ?', [$id]);
-    $locs = (array)input('st_loc', []);
-    foreach ($locs as $i => $loc) {
+    foreach ((array)input('st_loc', []) as $i => $loc) {
         $loc = trim((string)$loc); if ($loc === '') continue;
-        insert('product_stock', ['product_id' => $id, 'location' => $loc, 'rack' => trim((string)($_POST['st_rack'][$i] ?? '')) ?: null,
-            'batch' => trim((string)($_POST['st_batch'][$i] ?? '')) ?: null, 'qty' => (int)($_POST['st_qty'][$i] ?? 0),
-            'incoming' => !empty($_POST['st_inc'][$i]) ? 1 : 0, 'eta' => ($_POST['st_eta'][$i] ?? '') ?: null]);
+        insert('product_stock', ['product_id' => $id, 'location' => $loc, 'rack' => trim((string)($_POST['st_rack'][$i] ?? '')) ?: null]);
     }
 
     // photos
@@ -78,7 +75,9 @@ $p = $p ?: ['id' => 0, 'code' => '', 'name' => '', 'category_id' => $cats[0]['id
     'mrp' => '', 'offer_price' => '', 'dealer_price' => '', 'min_price' => '', 'purchase_cost' => '', 'gst' => 18, 'video_url' => '', 'visibility' => null,
     'qr_status' => 'generated', 'reprint_requested' => 0, 'code_key' => ''];
 $isNew = !$p['id'];
-$stock = $isNew ? [['location' => 'Godown A', 'rack' => '', 'batch' => '', 'qty' => '', 'incoming' => 0, 'eta' => '']] : product_stock($id);
+$stock = $isNew ? [] : product_locations($id);
+if (!$stock) $stock = [['location' => '', 'rack' => '']];
+$godowns = array_column(rows('SELECT DISTINCT location FROM product_stock ORDER BY location'), 'location') ?: ['Godown A', 'Godown B', 'Showroom'];
 $imgs = $isNew ? [] : product_images($id);
 $feats = product_features($p);
 $suggest = array_values(array_diff(['Stain resistant', 'Easy to clean', 'Rectified edges', 'Scratch resistant', 'Anti-skid on matt', 'Frost resistant', 'Digital print'], $feats));
@@ -91,7 +90,7 @@ $foot = '<script src="' . asset('js/qrcode.js') . '"></script>';
 require ROOT . '/views/admin/top.php';
 ?>
 <div class="steps">
-  <a href="#basic" class="on"><i>1</i>Basic details</a><a href="#specs"><i>2</i>Specifications</a><a href="#price"><i>3</i>Price &amp; stock</a>
+  <a href="#basic" class="on"><i>1</i>Basic details</a><a href="#specs"><i>2</i>Specifications</a><a href="#price"><i>3</i>Price &amp; location</a>
   <a href="#photos"><i>4</i>Photos &amp; video</a><a href="#qr"><i>5</i>Scan visibility &amp; QR</a>
 </div>
 <form id="pf" method="post" enctype="multipart/form-data">
@@ -124,7 +123,7 @@ require ROOT . '/views/admin/top.php';
     <div class="field s3"><label class="f">Description (optional)</label><textarea name="description"><?= e($p['description']) ?></textarea></div>
   </div></div>
 
-  <div class="card" id="price"><div class="hd"><h3>Price &amp; stock</h3><span class="small muted">per <span class="unitL"><?= unit_label($p['unit']) ?></span></span></div><div class="bd">
+  <div class="card" id="price"><div class="hd"><h3>Price &amp; location</h3><span class="small muted">per <span class="unitL"><?= unit_label($p['unit']) ?></span></span></div><div class="bd">
     <div class="price-box" style="margin-bottom:14px">
       <div class="p"><label class="f">MRP</label><input name="mrp" type="number" step="0.01" value="<?= e($fmt($p['mrp'])) ?>"></div>
       <div class="p"><label class="f">Offer price</label><input name="offer_price" type="number" step="0.01" value="<?= e($fmt($p['offer_price'])) ?>"></div>
@@ -133,15 +132,15 @@ require ROOT . '/views/admin/top.php';
       <div class="p admin"><label class="f red">Purchase cost (admin only)</label><input name="purchase_cost" type="number" step="0.01" value="<?= e($fmt($p['purchase_cost'])) ?>"></div>
     </div>
     <div class="row" style="margin-bottom:16px"><label class="f" style="margin:0">GST %</label><input name="gst" type="number" step="0.01" value="<?= e($fmt($p['gst'])) ?>" style="width:90px"></div>
-    <table class="t" id="stockT"><thead><tr><th>Location</th><th>Rack</th><th>Batch / shade</th><th><span class="stockU"><?= $p['unit'] === 'pc' ? 'Pieces' : 'Boxes' ?></span></th><th>Incoming</th><th></th></tr></thead><tbody>
+    <h3 style="margin:6px 0 10px">Godown &amp; rack — where it is kept</h3>
+    <datalist id="godowns"><?php foreach ($godowns as $g): ?><option value="<?= e($g) ?>"><?php endforeach ?></datalist>
+    <table class="t" id="stockT"><thead><tr><th>Godown / showroom</th><th>Rack</th><th></th></tr></thead><tbody>
       <?php foreach ($stock as $s): ?>
-        <tr><td><input name="st_loc[]" value="<?= e($s['location']) ?>"></td><td><input name="st_rack[]" value="<?= e($s['rack']) ?>"></td><td><input name="st_batch[]" value="<?= e($s['batch']) ?>"></td>
-          <td><input name="st_qty[]" type="number" value="<?= e($s['qty']) ?>" style="width:90px"></td>
-          <td class="nowrap"><select name="st_inc[]" style="width:80px" onchange="this.nextElementSibling.style.display=this.value=='1'?'':'none'"><option value="0">No</option><option value="1" <?= $s['incoming'] ? 'selected' : '' ?>>Yes</option></select><input type="date" name="st_eta[]" value="<?= e($s['eta']) ?>" style="width:140px;<?= $s['incoming'] ? '' : 'display:none' ?>"></td>
+        <tr><td><input name="st_loc[]" list="godowns" value="<?= e($s['location']) ?>" placeholder="e.g. Godown A"></td><td><input name="st_rack[]" value="<?= e($s['rack']) ?>" placeholder="e.g. R-12"></td>
           <td><button type="button" class="btn ghost sm" onclick="this.closest('tr').remove()"><?= icon('trash') ?></button></td></tr>
       <?php endforeach ?>
     </tbody></table>
-    <button type="button" class="btn sm" style="margin-top:10px" onclick="addStock()"><?= icon('plus') ?>Add location / batch</button>
+    <button type="button" class="btn sm" style="margin-top:10px" onclick="addStock()"><?= icon('plus') ?>Add another godown / rack</button>
   </div></div>
 
   <div class="card" id="photos"><div class="hd"><h3>Photos &amp; video</h3></div><div class="bd">
@@ -195,7 +194,7 @@ require ROOT . '/views/admin/top.php';
 <?php endif ?>
 <script>
 function addFeat(v){v=(v||'').trim();if(!v)return;const s=document.createElement('span');s.className='chip b-gold';s.innerHTML='<input type="hidden" name="features[]"> '+v.replace(/</g,'&lt;')+' <a href="#" onclick="this.parentNode.remove();return false">×</a>';s.querySelector('input').value=v;document.getElementById('featIn').before(s)}
-function addStock(){const tb=document.querySelector('#stockT tbody');const tr=tb.rows[0]?tb.rows[0].cloneNode(true):null;if(!tr)return location.reload();tr.querySelectorAll('input').forEach(i=>i.value='');tr.querySelector('select').value='0';tr.querySelector('input[type=date]').style.display='none';tb.appendChild(tr)}
-document.getElementById('catSel').addEventListener('change',function(){const pc=this.selectedOptions[0].dataset.unit==='pc';document.querySelectorAll('.unitL').forEach(e=>e.textContent=pc?'pc':'sq.ft');document.querySelectorAll('.stockU').forEach(e=>e.textContent=pc?'Pieces':'Boxes')});
+function addStock(){const tb=document.querySelector('#stockT tbody');const tr=document.createElement('tr');tr.innerHTML='<td><input name="st_loc[]" list="godowns" placeholder="e.g. Godown A"></td><td><input name="st_rack[]" placeholder="e.g. R-12"></td><td><button type="button" class="btn ghost sm" onclick="this.closest(\'tr\').remove()">✕</button></td>';tb.appendChild(tr)}
+document.getElementById('catSel').addEventListener('change',function(){const pc=this.selectedOptions[0].dataset.unit==='pc';document.querySelectorAll('.unitL').forEach(e=>e.textContent=pc?'pc':'sq.ft')});
 </script>
 <?php require ROOT . '/views/admin/bottom.php';

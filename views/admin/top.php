@@ -1,17 +1,17 @@
 <?php
 /** @var string $title  @var string $active  @var string $actions (html) */
 $active = $active ?? '';
-$pendingApprovals = (int)val("SELECT COUNT(*) FROM quotations WHERE status = 'approval'");
+$followDue = (int)val("SELECT COUNT(*) FROM quotations WHERE status IN ('ready','sent') AND follow_up_at IS NOT NULL AND DATE(follow_up_at) <= CURDATE()");
 $newLeads = (int)val("SELECT COUNT(*) FROM leads WHERE status = 'new'");
 $reprints = (int)val("SELECT COUNT(*) FROM products WHERE reprint_requested = 1");
-$bell = $pendingApprovals + $newLeads;
+$bell = $followDue + $newLeads;
 $nav = [
     'MAIN' => [
         ['admin', 'dash', 'Dashboard', 'dashboard', 0],
         ['admin/products', 'box', 'Products', 'products', 0],
         ['admin/visibility', 'eye', 'Scan visibility', 'visibility', 0],
         ['admin/qr', 'qr', 'QR codes & labels', 'qr', $reprints],
-        ['admin/quotations', 'doc', 'Quotations', 'quotations', $pendingApprovals],
+        ['admin/quotations', 'doc', 'Quotations', 'quotations', 0],
     ],
     'SALES' => [
         ['admin/staff', 'users', 'Staff', 'staff', 0],
@@ -50,7 +50,7 @@ $nav = [
       <h1><?= e($title) ?></h1>
       <?= $actions ?? '' ?>
       <form class="search" action="<?= url('admin/search') ?>"><?= icon('search') ?><input type="search" name="q" value="<?= e($_GET['q'] ?? '') ?>" placeholder="Search product, code, quotation…"></form>
-      <a class="bell" href="<?= url($pendingApprovals ? 'admin/quotations?status=approval' : 'admin/customers') ?>" title="<?= $pendingApprovals ?> approvals · <?= $newLeads ?> new leads"><?= icon('bell') ?><?php if ($bell): ?><i><?= $bell ?></i><?php endif ?></a>
+      <a class="bell" href="<?= url($newLeads ? 'admin/customers?tab=new' : 'admin/quotations') ?>" title="<?= $newLeads ?> new leads · <?= $followDue ?> follow-ups due"><?= icon('bell') ?><?php if ($bell): ?><i><?= $bell ?></i><?php endif ?></a>
       <div class="me" title="<?= e(admin()['email'] ?? '') ?>">AD</div>
     </div>
     <?php if ($f = flash()): ?><div class="flash <?= $f[1] ?>"><?= e($f[0]) ?></div><?php endif ?>

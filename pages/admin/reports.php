@@ -6,10 +6,10 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = date('Y-m-01');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = date('Y-m-d');
 $toX = date('Y-m-d', strtotime($to . ' +1 day'));
 
-$staff = rows('SELECT st.name, r.name role,
+$staff = rows('SELECT st.name, st.showroom,
    (SELECT COUNT(*) FROM scans s WHERE s.staff_id = st.id AND s.created_at >= ? AND s.created_at < ?) scans,
    COUNT(q.id) quotes, COALESCE(SUM(q.total),0) value, SUM(q.status = "won") won, COALESCE(SUM(CASE WHEN q.status = "won" THEN q.total END),0) won_value
-   FROM staff st LEFT JOIN roles r ON r.id = st.role_id
+   FROM staff st
    LEFT JOIN quotations q ON q.staff_id = st.id AND q.status <> "draft" AND q.created_at >= ? AND q.created_at < ?
    GROUP BY st.id ORDER BY value DESC', [$from, $toX, $from, $toX]);
 $products = rows('SELECT p.code, p.name, SUM(s.type = "customer") cust, SUM(s.type = "staff") staff,
@@ -42,8 +42,8 @@ require ROOT . '/views/admin/top.php';
   <div class="card kpi"><div class="l">Won</div><div class="v"><?= (int)$tot['won'] ?><span class="s green"><?= lakh($tot['wv']) ?></span></div></div>
 </div>
 <div class="card" style="margin-bottom:18px"><div class="hd"><h3>Staff performance</h3><a class="btn sm" href="?<?= e(http_build_query(['from' => $from, 'to' => $to, 'csv' => 'staff'])) ?>"><?= icon('download') ?>CSV</a></div>
-  <div class="tbl-wrap"><table class="t"><thead><tr><th>Staff</th><th>Role</th><th>Scans</th><th>Quotations</th><th>Value</th><th>Won</th><th>Won value</th><th>Conversion</th></tr></thead><tbody>
-  <?php foreach ($staff as $s): ?><tr><td class="b"><?= e($s['name']) ?></td><td class="small"><?= e($s['role']) ?></td><td><?= $s['scans'] ?></td><td><?= $s['quotes'] ?></td><td><?= lakh($s['value']) ?></td><td><?= (int)$s['won'] ?></td><td><?= lakh($s['won_value']) ?></td><td><?= $s['quotes'] ? round($s['won'] / $s['quotes'] * 100) : 0 ?>%</td></tr><?php endforeach ?>
+  <div class="tbl-wrap"><table class="t"><thead><tr><th>Staff</th><th>Showroom</th><th>Scans</th><th>Quotations</th><th>Value</th><th>Won</th><th>Won value</th><th>Conversion</th></tr></thead><tbody>
+  <?php foreach ($staff as $s): ?><tr><td class="b"><?= e($s['name']) ?></td><td class="small"><?= e($s['showroom']) ?></td><td><?= $s['scans'] ?></td><td><?= $s['quotes'] ?></td><td><?= lakh($s['value']) ?></td><td><?= (int)$s['won'] ?></td><td><?= lakh($s['won_value']) ?></td><td><?= $s['quotes'] ? round($s['won'] / $s['quotes'] * 100) : 0 ?>%</td></tr><?php endforeach ?>
   </tbody></table></div></div>
 <div class="card"><div class="hd"><h3>Products — scans, quotations, sales</h3><a class="btn sm" href="?<?= e(http_build_query(['from' => $from, 'to' => $to, 'csv' => 'products'])) ?>"><?= icon('download') ?>CSV</a></div>
   <div class="tbl-wrap"><table class="t"><thead><tr><th>Product</th><th>Customer scans</th><th>Staff scans</th><th>In quotations</th><th>Won value</th></tr></thead><tbody>

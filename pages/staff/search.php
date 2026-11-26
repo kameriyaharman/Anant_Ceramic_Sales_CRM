@@ -5,7 +5,7 @@ $grp = (string)input('grp', '');
 $where = 'p.active = 1'; $par = [];
 if ($qs !== '') { $where .= ' AND (p.name LIKE ? OR p.code LIKE ? OR p.code_key LIKE ? OR p.size LIKE ? OR p.finish LIKE ?)'; array_push($par, "%$qs%", "%$qs%", '%' . code_key($qs) . '%', "%$qs%", "%$qs%"); }
 if ($grp !== '') { $where .= ' AND c.grp = ?'; $par[] = $grp; }
-$list = rows("SELECT p.*, c.grp, c.name cat_name, (SELECT COALESCE(SUM(qty),0) FROM product_stock s WHERE s.product_id = p.id AND s.incoming = 0) st
+$list = rows("SELECT p.*, c.grp, c.name cat_name, (SELECT GROUP_CONCAT(CONCAT(s.location, IF(s.rack IS NULL OR s.rack = '', '', CONCAT(' · ', s.rack))) SEPARATOR ', ') FROM product_stock s WHERE s.product_id = p.id) locs
    FROM products p LEFT JOIN categories c ON c.id = p.category_id WHERE $where ORDER BY p.name LIMIT 60", $par);
 if ($qs !== '' && count($list) === 1 && strcasecmp(code_key($qs), $list[0]['code_key']) === 0) redirect('app/p/' . $list[0]['code'] . '?src=search');
 $title = 'Find product'; $nav = 'products';
@@ -18,8 +18,8 @@ require ROOT . '/views/staff/top.php';
     <div class="ptile"><a href="<?= url('app/p/' . $p['code'] . '?src=search') ?>"><img src="<?= e(product_thumb($p)) ?>" alt=""></a>
       <a class="grow" href="<?= url('app/p/' . $p['code'] . '?src=search') ?>"><b class="small"><?= e($p['name']) ?></b>
         <div class="xs muted"><?= e($p['code']) ?> · <?= e($p['size']) ?></div>
-        <div class="xs"><b><?= inr($p['offer_price']) ?></b> / <?= unit_label($p['unit']) ?> · <span class="<?= $p['st'] > 0 ? 'green' : 'red' ?>"><?= number_format((int)$p['st']) ?> <?= stock_unit($p) ?></span></div></a>
-      <?php if ($me['perm']['quote']): ?><a class="btn sm" href="<?= url('app/p/' . $p['code'] . '/add') ?>">Add</a><?php endif ?>
+        <div class="xs"><b><?= inr($p['offer_price']) ?></b> / <?= unit_label($p['unit']) ?><?= $p['locs'] ? ' · <span class="gold">' . e($p['locs']) . '</span>' : '' ?></div></a>
+      <a class="btn sm" href="<?= url('app/p/' . $p['code'] . '/add') ?>">Add</a>
     </div>
   <?php endforeach ?>
   <?php if (!$list): ?><div class="empty">No products match “<?= e($qs) ?>”.</div><?php endif ?>

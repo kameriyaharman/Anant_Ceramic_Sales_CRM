@@ -1,17 +1,16 @@
 <?php
 $me = require_staff();
-if (!$me['perm']['quote']) { flash('Your role cannot create quotations.', 'err'); redirect('app'); }
 $p = product_by_code($params[0]);
 if (!$p) not_found('Product not found');
 $isPc = $p['unit'] === 'pc';
 $cov = (float)($p['coverage_per_box'] ?: 0);
-if (!$isPc && $cov <= 0) $isPc = false;
+$showMin = !empty(visibility_for($p)['staff']['min']);
 
 $item = null; $quote = null;
 if ($iid = (int)input('item')) {
     $item = row('SELECT i.* FROM quotation_items i WHERE i.id = ? AND i.product_id = ?', [$iid, $p['id']]);
     $quote = $item ? row('SELECT * FROM quotations WHERE id = ?', [$item['quotation_id']]) : null;
-    if (!$quote || !can_see_quote($me, $quote) || !in_array($quote['status'], ['draft', 'approval', 'ready'], true)) { flash('This item can no longer be edited.', 'err'); redirect('app/quotes'); }
+    if (!$quote || !can_see_quote($me, $quote) || !in_array($quote['status'], ['draft', 'ready'], true)) { flash('This item can no longer be edited.', 'err'); redirect('app/quotes'); }
 }
 
 if (is_post()) {
@@ -31,25 +30,15 @@ if (is_post()) {
         $area = round($boxes * $cov, 2); $amount = round($area * $rate, 2);
     }
     if ($rate <= 0) { flash('Enter a valid rate.', 'err'); redirect('app/p/' . $p['code'] . '/add'); }
-    $reason = approval_reason_for($me, $p, $rate);
-    $staffReason = trim((string)input('reason'));
-    $data = ['boxes' => $boxes, 'area' => $area, 'rate' => $rate, 'amount' => $amount, 'gst' => $p['gst'], 'discount_pct' => discount_pct((float)$p['offer_price'], $rate), 'note' => $note,
-        'approval_reason' => $reason ? ($staffReason ?: $reason) : null, 'counter_rate' => null];
+    $data = ['boxes' => $boxes, 'area' => $area, 'rate' => $rate, 'amount' => $amount, 'gst' => $p['gst'], 'discount_pct' => discount_pct((float)$p['offer_price'], $rate), 'note' => $note];
     if ($item) {
-        // in a draft, approval is requested when the quotation is created; otherwise ask right away
-        $data['approval'] = ($reason && $quote['status'] !== 'draft') ? 'pending' : 'none';
         update('quotation_items', $data, 'id = ?', [$item['id']]);
         recalc_quote((int)$quote['id']);
-        if ($quote['status'] !== 'draft') {
-            if ($reason && $quote['status'] === 'ready') update('quotations', ['status' => 'approval'], 'id = ?', [$quote['id']]);
-            refresh_quote_status((int)$quote['id']);
-            redirect('app/quotes/' . $quote['id']);
-        }
-        redirect('app/quote');
+        redirect($quote['status'] === 'draft' ? 'app/quote' : 'app/quotes/' . $quote['id']);
     }
     $q = ensure_draft($me);
     $sort = (int)val('SELECT COALESCE(MAX(sort),0) + 1 FROM quotation_items WHERE quotation_id = ?', [$q['id']]);
-    insert('quotation_items', $data + ['quotation_id' => $q['id'], 'product_id' => $p['id'], 'approval' => 'none', 'sort' => $sort]);
+    insert('quotation_items', $data + ['quotation_id' => $q['id'], 'product_id' => $p['id'], 'sort' => $sort]);
     recalc_quote((int)$q['id']);
     flash($p['name'] . ' added · ' . money($amount));
     redirect(input('next') === 'scan' ? 'app/scan' : 'app/quote');
@@ -58,12 +47,12 @@ if (is_post()) {
 $rate0 = $item ? (float)$item['rate'] : (float)$p['offer_price'];
 $title = 'Add to quotation'; $back = url('app/p/' . $p['code']);
 require ROOT . '/views/staff/top.php';
-$stockN = stock_total((int)$p['id']);
+$locs = product_locations((int)$p['id']);
 ?>
 <form class="ab" method="post" id="f" style="padding-bottom:120px">
   <?= csrf_field() ?>
   <div class="ptile" style="padding-top:0"><img src="<?= e(product_thumb($p)) ?>"><div class="grow"><b><?= e($p['name']) ?></b>
-    <div class="xs muted"><?= e($p['size']) ?> · <?= inr($p['offer_price']) ?> offer<?= $me['perm']['min'] ? ' · min ' . inr($p['min_price']) : '' ?></div><div class="xs <?= $stockN ? 'green' : 'red' ?>"><?= number_format($stockN) ?> <?= stock_unit($p) ?> in stock</div></div></div>
+    <div class="xs muted"><?= e($p['size']) ?> · <?= inr($p['offer_price']) ?> offer<?= $showMin && $p['min_price'] !== null ? ' · min ' . inr($p['min_price']) : '' ?></div><?php if ($locs): ?><div class="xs gold"><?= e(implode(', ', array_map('location_text', $locs))) ?></div><?php endif ?></div></div>
 
   <div class="sect">Quantity</div>
   <?php if ($isPc): ?>
@@ -80,14 +69,13 @@ $stockN = stock_total((int)$p['id']);
 
   <div class="field"><label class="f">Rate per <?= unit_label($p['unit']) ?></label><input type="number" step="0.01" name="rate" id="rate" value="<?= e(num($rate0)) ?>" inputmode="decimal" style="font-size:18px;font-weight:600"></div>
   <div id="disc" class="small"></div>
-  <div class="field hidden" id="reasonF" style="margin-top:10px"><label class="f">Reason for admin (e.g. bulk builder order)</label><input name="reason" value="<?= e($item['approval_reason'] ?? '') ?>"></div>
   <div class="field" style="margin-top:12px"><label class="f">Note on item (optional)</label><input name="note" value="<?= e($item['note'] ?? '') ?>" placeholder="e.g. Living + dining floor"></div>
 </form>
 <div class="sticky-cta"><div class="row">
   <?php if (!$item): ?><button class="btn lg" form="f" name="next" value="scan" title="Add & scan next"><?= icon('scan') ?></button><?php endif ?>
   <button class="btn gold lg grow" form="f" id="addBtn"><?= $item ? 'Update' : 'Add' ?> · <span id="amt">—</span></button></div></div>
 <script>
-const P={pc:<?= $isPc ? 'true' : 'false' ?>,cov:<?= $cov ?>,offer:<?= (float)$p['offer_price'] ?>,min:<?= (float)$p['min_price'] ?>,max:<?= (float)$me['max_discount'] ?>,belowMin:<?= $me['perm']['below_min'] ? 'true' : 'false' ?>,waste:<?= (float)setting('wastage_pct', '5') ?>,showMin:<?= $me['perm']['min'] ? 'true' : 'false' ?>};
+const P={pc:<?= $isPc ? 'true' : 'false' ?>,cov:<?= $cov ?>,offer:<?= (float)$p['offer_price'] ?>,min:<?= (float)$p['min_price'] ?>,hasMin:<?= $p['min_price'] !== null ? 'true' : 'false' ?>,waste:<?= (float)setting('wastage_pct', '5') ?>,showMin:<?= $showMin ? 'true' : 'false' ?>};
 const $=id=>document.getElementById(id);
 const fmt=n=>'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));
@@ -103,9 +91,9 @@ function calc(){
     $('calc').innerHTML=boxes?(need?'<b>'+(+need.toFixed(2))+' sq.ft</b> = ':'')+'<b>'+boxes+' boxes</b> ('+area+' sq.ft)'+(need?' · incl. rounding':''):'Enter quantity';
   }
   $('amt').textContent=fmt(amount.toFixed(2));
-  const d=P.offer?((P.offer-rate)/P.offer*100):0;const below=rate<P.min-0.001&&!P.belowMin;const over=d>P.max+0.001;
-  if(over||below){$('disc').className='warn-line';$('disc').innerHTML='⚠ '+(over?'Discount '+d.toFixed(1)+'% is above your '+P.max+'% limit':'')+(over&&below?' · ':'')+(below?'Rate is below minimum'+(P.showMin?' '+fmt(P.min):''):'')+' — will go to admin for approval';$('reasonF').classList.remove('hidden')}
-  else{$('disc').className='ok-line';$('disc').innerHTML=d>0?'Discount '+d.toFixed(1)+'% · within your '+P.max+'% limit ✓':'At offer price ✓';$('reasonF').classList.add('hidden')}
+  const d=P.offer?((P.offer-rate)/P.offer*100):0;
+  if(P.hasMin&&P.showMin&&rate>0&&rate<P.min-0.001){$('disc').className='warn-line';$('disc').innerHTML='⚠ Rate is below minimum selling price '+fmt(P.min)}
+  else{$('disc').className='ok-line';$('disc').innerHTML=d>0.001?'Discount '+d.toFixed(1)+'% on offer price':(rate>0?'At offer price ✓':'')}
 }
 document.querySelectorAll('#f input').forEach(i=>i.addEventListener('input',calc));calc();
 </script>
